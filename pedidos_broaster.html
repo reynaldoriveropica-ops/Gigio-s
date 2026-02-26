@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pedidos Broaster</title>
+<style>
+body { font-family: Arial; background:#121212; color:#f0f0f0; margin:0; padding:5px; display:flex; flex-direction:column; align-items:center;}
+h1 { font-size:1.5em; margin:5px 0; text-align:center; }
+.datetime { width:100%; display:flex; justify-content:space-between; padding:0 5px; font-size:1em; margin-bottom:5px; }
+#products { display:grid; grid-template-columns: repeat(2, 1fr); gap:5px; width:100%; }
+.product-card { background:#1e1e1e; padding:5px; border-radius:8px; display:flex; flex-direction:column; align-items:center; font-size:0.9em; }
+.product-name { font-weight:bold; margin-bottom:2px; text-align:center; }
+.price { color:#FFD700; font-weight:bold; margin-bottom:3px; }
+.quantity-controls { display:flex; align-items:center; justify-content:center; }
+.quantity-controls button { padding:4px 8px; margin:0 3px; border:none; border-radius:5px; background:#333; color:#fff; font-weight:bold; font-size:0.85em; }
+.quantity-controls input[type="number"] { width:35px; text-align:center; border-radius:5px; border:none; background:#2c2c2c; color:#fff; font-size:0.85em; font-weight:bold; }
+#total { margin-top:5px; font-size:1.2em; font-weight:bold; text-align:center; }
+button.main-btn { margin-top:5px; padding:8px; border:none; border-radius:6px; background:#FFD700; color:#000; font-weight:bold; font-size:1em; width:95%; max-width:420px; }
+button.main-btn:hover { background:#e6c200; cursor:pointer; }
+@media (max-width:350px){#products{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+
+<h1>Pedidos Broaster</h1>
+<div class="datetime">
+    <div id="date">--/--/--</div>
+    <div id="time">--:--</div>
+</div>
+
+<div id="products"></div>
+<div id="total">Total: S/0.00</div>
+<button id="save-btn" class="main-btn">Guardar Pedido</button>
+<button id="db-btn" class="main-btn">Base de datos</button>
+
+<script>
+const productsData = [
+    {name:'Hamburguesa Casera',price:10.00},
+    {name:'Hamburguesa Royal',price:12.00},
+    {name:'Hamburguesa Chédar',price:12.00},
+    {name:'Hamburguesa Hawaiana',price:15.00},
+    {name:'Hamburguesa Completa',price:17.00},
+    {name:'Hamburguesa Extrema',price:22.00},
+    {name:'Pollo Crispy',price:10.00},
+    {name:'Broaster Pierna',price:12.00},
+    {name:'Broaster Ala',price:12.00},
+    {name:'Broaster Pecho',price:14.00},
+    {name:'Broaster Encuentro',price:14.00},
+    {name:'Alitas Bbq',price:18.00},
+    {name:'Alitas Acevichadas',price:18.00},
+    {name:'Alitas Crispy',price:18.00},
+    {name:'Inka Cola Personal',price:2.50},
+    {name:'Coca Cola Personal',price:2.50},
+    {name:'Gordita',price:5.00},
+    {name:'Personal 600ml',price:5.00},
+    {name:'Inka Cola 1Lt',price:7.00},
+    {name:'Coca Cola 1Lt',price:7.00},
+    {name:'Agua Mineral',price:3.00},
+    {name:'Te',price:3.00},
+    {name:'Anís',price:3.00},
+    {name:'Manzanilla',price:3.00},
+    {name:'Café',price:3.00}
+];
+
+const productsContainer = document.getElementById('products');
+let total = 0;
+
+function renderProducts(){
+    productsContainer.innerHTML = '';
+    productsData.forEach((product,index) => {
+        const card = document.createElement('div');
+        card.className = 'product-card';
+        card.innerHTML = `
+            <div class="product-name">${product.name}</div>
+            <div class="price">S/${product.price.toFixed(2)}</div>
+            <div class="quantity-controls">
+                <button onclick="decrease(${index})">-</button>
+                <input type="number" id="qty-${index}" value="0" readonly>
+                <button onclick="increase(${index})">+</button>
+            </div>`;
+        productsContainer.appendChild(card);
+    });
+}
+
+function increase(i){
+    const input = document.getElementById(`qty-${i}`);
+    input.value = parseInt(input.value) + 1;
+    calculateTotal();
+}
+
+function decrease(i){
+    const input = document.getElementById(`qty-${i}`);
+    if(parseInt(input.value) > 0){
+        input.value = parseInt(input.value) - 1;
+        calculateTotal();
+    }
+}
+
+function calculateTotal(){
+    total = 0;
+    productsData.forEach((p,i)=>{
+        const qty = parseInt(document.getElementById(`qty-${i}`).value);
+        total += qty * p.price;
+    });
+    document.getElementById('total').innerText = `Total: S/${total.toFixed(2)}`;
+}
+
+function resetForm(){
+    productsData.forEach((p,i)=>{
+        document.getElementById(`qty-${i}`).value = 0;
+    });
+    calculateTotal();
+}
+
+function saveData(){
+    const saved = {};
+    productsData.forEach((p,i)=>{
+        saved[p.name] = parseInt(document.getElementById(`qty-${i}`).value);
+    });
+    saved['Total'] = total.toFixed(2);
+
+    const now = new Date();
+    const day = now.getDate().toString().padStart(2,'0');
+    const month = (now.getMonth()+1).toString().padStart(2,'0');
+    const year = now.getFullYear().toString().slice(-2);
+    const hours = now.getHours().toString().padStart(2,'0');
+    const minutes = now.getMinutes().toString().padStart(2,'0');
+    saved['FechaHora'] = `${day}/${month}/${year} ${hours}:${minutes}`;
+
+    let db = JSON.parse(localStorage.getItem('salesDB')) || [];
+    db.push(saved);
+    localStorage.setItem('salesDB', JSON.stringify(db));
+    
+    alert('Pedido guardado correctamente!');
+    resetForm();
+}
+
+document.getElementById('save-btn').addEventListener('click', saveData);
+document.getElementById('db-btn').addEventListener('click', ()=>{ window.location.href='database_broaster.html'; });
+
+function updateDateTime(){
+    const now = new Date();
+    const day = now.getDate().toString().padStart(2,'0');
+    const month = (now.getMonth()+1).toString().padStart(2,'0');
+    const year = now.getFullYear().toString().slice(-2);
+    const hours = now.getHours().toString().padStart(2,'0');
+    const minutes = now.getMinutes().toString().padStart(2,'0');
+    document.getElementById('date').innerText = `${day}/${month}/${year}`;
+    document.getElementById('time').innerText = `${hours}:${minutes}`;
+}
+
+renderProducts();
+calculateTotal();
+updateDateTime();
+setInterval(updateDateTime, 60000);
+</script>
+</body>
+</html>

@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Base de Datos Broaster</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels"></script>
+<style>
+body { 
+  font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+  margin:0; padding:10px; 
+  background:#121212; color:#FFD700; 
+}
+h1 { 
+  text-align:center; margin-bottom:15px; font-size:1.5em; 
+  color:#FFD700; text-shadow:0 0 6px rgba(255,215,0,0.7); 
+}
+#monthFilterContainer { display:flex; flex-direction:column; align-items:center; margin-bottom:10px; position:relative; width:100%; }
+#monthFilterBtn { padding:10px; width:100%; background:#FFD700; border:none; border-radius:8px; color:#000; font-weight:bold; cursor:pointer; }
+#monthDropdown { display:none; position:absolute; top:50px; left:0; right:0; background:#1e1e1e; border:1px solid #555; border-radius:8px; max-height:200px; overflow-y:auto; z-index:1000; width:100%; }
+#monthDropdown div { padding:10px; color:#FFF; cursor:pointer; transition:0.2s; }
+#monthDropdown div:hover { background:#333; }
+#fechaFiltro { display:block; margin:10px auto 15px auto; padding:6px; font-size:0.9em; width:auto; max-width:160px; text-align:center; border-radius:8px; border:1px solid #333; background:#1e1e1e; color:#FFF; }
+.table-container { width:100%; overflow-x:auto; background:#1e1e1e; border-radius:10px; border:1px solid #555; margin-bottom:20px; }
+table { width:100%; border-collapse:collapse; min-width:320px; }
+th, td { padding:8px; text-align:left; font-size:0.85em; border:1px solid #555; word-wrap:break-word; }
+th { color:#FFD700; background:#2a2a2a; position:sticky; top:0; z-index:5; }
+td { color:#FFF; }
+tr:nth-child(even) { background:#2c2c2c; }
+button.borrar { padding:6px 10px; width:100%; border:2px solid #FFD700; border-radius:6px; background:#FFD700; color:#000; cursor:pointer; font-size:0.8em; font-weight:bold; transition:0.2s; }
+button.borrar:hover { background:#e6c200; }
+#resumen { display:flex; flex-direction:column; gap:10px; margin-top:15px; font-size:1em; font-weight:bold; }
+#resumen div { background:#1e1e1e; padding:10px; border-radius:8px; border:1px solid #555; text-align:center; color:#FFF; }
+#volverBtn { margin-top:15px; display:block; width:100%; padding:10px; border-radius:8px; font-size:1em; }
+canvas { width:100% !important; height:auto !important; max-height:250px; }
+</style>
+</head>
+<body>
+
+<h1>Base de Datos Broaster</h1>
+
+<div id="monthFilterContainer">
+  <button id="monthFilterBtn">Mes Actual</button>
+  <div id="monthDropdown">
+    <div data-month="all">Todos</div>
+    <div data-month="01">Enero</div>
+    <div data-month="02">Febrero</div>
+    <div data-month="03">Marzo</div>
+    <div data-month="04">Abril</div>
+    <div data-month="05">Mayo</div>
+    <div data-month="06">Junio</div>
+    <div data-month="07">Julio</div>
+    <div data-month="08">Agosto</div>
+    <div data-month="09">Septiembre</div>
+    <div data-month="10">Octubre</div>
+    <div data-month="11">Noviembre</div>
+    <div data-month="12">Diciembre</div>
+  </div>
+</div>
+
+<input type="date" id="fechaFiltro">
+
+<div class="table-container">
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Productos vendidos</th>
+        <th>Precio Total</th>
+        <th>Taper</th>
+        <th>Fecha y Hora</th>
+        <th>Acción</th>
+      </tr>
+    </thead>
+    <tbody id="tablaPedidos"></tbody>
+  </table>
+</div>
+
+<canvas id="ventasChart" style="margin-bottom:20px;"></canvas>
+
+<div id="resumen">
+  <div id="totalPlatos">Productos vendidos: 0</div>
+  <div id="totalPrecio">Precio: S/0.00</div>
+  <div id="totalTapers">Tapers vendidos: 0</div>
+</div>
+
+<button class="borrar" id="volverBtn">Volver</button>
+
+<script>
+let salesDB = JSON.parse(localStorage.getItem('salesDB')) || [];
+
+const hoy = new Date(new Date().toLocaleString("es-PE",{timeZone:"America/Lima"}));
+const yyyy = hoy.getFullYear();
+const mm = String(hoy.getMonth()+1).padStart(2,'0');
+const dd = String(hoy.getDate()).padStart(2,'0');
+
+let filtroMes = mm;
+let filtroDia = "";
+document.getElementById('fechaFiltro').value = `${yyyy}-${mm}-${dd}`;
+const monthNames = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+document.getElementById('monthFilterBtn').textContent = monthNames[parseInt(mm,10)-1];
+
+const tablaPedidos = document.getElementById('tablaPedidos');
+const monthFilterBtn = document.getElementById('monthFilterBtn');
+const monthDropdown = document.getElementById('monthDropdown');
+const fechaFiltro = document.getElementById('fechaFiltro');
+const totalPlatosDiv = document.getElementById('totalPlatos');
+const totalPrecioDiv = document.getElementById('totalPrecio');
+const totalTapersDiv = document.getElementById('totalTapers');
+const volverBtn = document.getElementById('volverBtn');
+
+let ctx = document.getElementById('ventasChart').getContext('2d');
+let ventasChart = new Chart(ctx,{
+    type:'bar',
+    plugins:[ChartDataLabels],
+    data:{ labels:[], datasets:[{label:'Total Ventas S/', data:[], backgroundColor:'#FFD700'}] },
+    options:{
+        responsive:true,
+        plugins:{
+            legend:{display:false},
+            datalabels:{
+                color:'#FFFFFF',
+                anchor:'end',
+                align:'end',
+                rotation:-90,
+                font:{weight:'bold'},
+                formatter: value => `S/${value}`
+            }
+        },
+        scales:{
+            y:{beginAtZero:true, ticks:{color:'#FFFFFF'}},
+            x:{ticks:{color:'#FFD700'}}
+        }
+    }
+});
+
+function filtrarPedidos(){
+    let pedidos = salesDB;
+    if(filtroMes) pedidos = pedidos.filter(p=>{
+        let mesPedido = String(parseInt(p.FechaHora.split('/')[1],10));
+        return mesPedido === String(parseInt(filtroMes,10));
+    });
+    if(filtroDia) pedidos = pedidos.filter(p=>p.FechaHora.startsWith(filtroDia));
+    return pedidos;
+}
+
+function mostrarPedidos(){
+    tablaPedidos.innerHTML = "";
+    let pedidosFiltrados = filtrarPedidos();
+    let totalPlatos = 0;
+    let totalPrecio = 0;
+    let totalTapers = 0;
+
+    pedidosFiltrados.forEach((p,i)=>{
+        const productos = Object.keys(p)
+            .filter(k => !['Total','Taper','FechaHora'].includes(k) && (p[k] && p[k]!=='No'))
+            .map(k=>`${k} (${p[k]})`)
+            .join(', ');
+
+        totalPlatos += Object.keys(p).filter(k=>!['Total','Taper','FechaHora'].includes(k) && (p[k] && p[k]!=='No')).length;
+        totalPrecio += parseFloat(p.Total);
+        if(p.Taper && p.Taper.toLowerCase()!=='no') totalTapers++;
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${i+1}</td><td>${productos}</td><td>S/${p.Total}</td><td>${p.Taper||'No'}</td><td>${p.FechaHora}</td><td><button class="borrar">Borrar</button></td>`;
+        tr.querySelector('.borrar').addEventListener('click',()=>{
+            salesDB.splice(i,1);
+            localStorage.setItem('salesDB',JSON.stringify(salesDB));
+            mostrarPedidos();
+        });
+        tablaPedidos.appendChild(tr);
+    });
+
+    totalPlatosDiv.textContent = `Productos vendidos: ${totalPlatos}`;
+    totalPrecioDiv.textContent = `Precio: S/${totalPrecio.toFixed(2)}`;
+    totalTapersDiv.textContent = `Tapers vendidos: ${totalTapers}`;
+    actualizarGrafico(pedidosFiltrados);
+}
+
+function actualizarGrafico(pedidos){
+    let labels=[], data=[];
+    if(filtroDia){
+        const totalDia = pedidos.reduce((a,b)=>a+parseFloat(b.Total),0);
+        labels.push(filtroDia);
+        data.push(totalDia);
+        ventasChart.options.scales.y.max = 1000;
+    } else if (filtroMes) {
+        let year = new Date().getFullYear();
+        const numDias = new Date(year, parseInt(filtroMes, 10), 0).getDate();
+        const diasData = {};
+        for (let d = 1; d <= numDias; d++) diasData[d] = 0;
+        pedidos.forEach(p=>{
+            const dia = parseInt(p.FechaHora.split('/')[0],10);
+            diasData[dia] += parseFloat(p.Total||0);
+        });
+        labels = Object.keys(diasData).map(d=>parseInt(d,10)).sort((a,b)=>a-b);
+        data = labels.map(d=>diasData[d]);
+        ventasChart.options.scales.y.max = 1000;
+    } else {
+        let mesesData = Array(12).fill(0);
+        pedidos.forEach(p=>{
+            const mes = parseInt(p.FechaHora.split('/')[1],10)-1;
+            mesesData[mes]+=parseFloat(p.Total);
+        });
+        labels = monthNames;
+        data = mesesData;
+        ventasChart.options.scales.y.max = 10000;
+    }
+    ventasChart.data.labels = labels;
+    ventasChart.data.datasets[0].data = data;
+    ventasChart.update();
+}
+
+monthFilterBtn.addEventListener('click',()=>{monthDropdown.style.display=monthDropdown.style.display==='block'?'none':'block';});
+monthDropdown.querySelectorAll('div').forEach(div=>{
+    div.addEventListener('click',()=>{
+        const mes = div.getAttribute('data-month');
+        filtroMes = mes==='all'?"":mes;
+        filtroDia = "";
+        monthFilterBtn.textContent = div.textContent;
+        monthDropdown.style.display='none';
+        mostrarPedidos();
+    });
+});
+fechaFiltro.addEventListener('change',e=>{
+    const val = e.target.value;
+    if(val){
+        const parts = val.split('-');
+        filtroDia = `${parts[2]}/${parts[1]}/${parts[0].slice(-2)}`;
+        filtroMes = "";
+        monthFilterBtn.textContent = "Todos";
+    } else filtroDia="";
+    mostrarPedidos();
+});
+volverBtn.addEventListener('click',()=>{window.location.href='pedidos_broaster.html';});
+
+mostrarPedidos();
+window.addEventListener('load', () => {
+    const hoyDispositivo = new Date();
+    const mesActual = String(parseInt(hoyDispositivo.getMonth() + 1, 10));
+    filtroMes = mesActual;
+    filtroDia = "";
+    if(monthFilterBtn && monthNames[hoyDispositivo.getMonth()]) {
+        monthFilterBtn.textContent = monthNames[hoyDispositivo.getMonth()];
+    }
+    mostrarPedidos();
+});
+</script>
+</body>
+</html>
